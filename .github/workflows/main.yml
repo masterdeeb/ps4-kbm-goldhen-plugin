@@ -1,0 +1,48 @@
+name: Build PS4 KBM Auto-Switcher PRX
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build-prx:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm make curl tar git ca-certificates
+
+      - name: Setup OpenOrbis PS4 Toolchain
+        run: |
+          sudo mkdir -p /opt/openorbis
+          curl -fsSL https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -o /tmp/openorbis.tar.gz
+          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis
+          if [ ! -d /opt/openorbis/include ] && [ -d /opt/openorbis/OpenOrbis-PS4-Toolchain ]; then
+            sudo mv /opt/openorbis/OpenOrbis-PS4-Toolchain/* /opt/openorbis/
+          fi
+          sudo chmod +x /opt/openorbis/bin/linux/* || true
+
+      - name: Clone and build GoldHEN Plugins SDK
+        env:
+          OO_PS4_TOOLCHAIN: /opt/openorbis
+        run: |
+          git clone --depth=1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git /tmp/goldhen-sdk
+          make -C /tmp/goldhen-sdk
+
+      - name: Compile kbm_auto_switcher.prx
+        env:
+          OO_PS4_TOOLCHAIN: /opt/openorbis
+          GOLDHEN_SDK: /tmp/goldhen-sdk
+        run: |
+          make
+
+      - name: Upload kbm_auto_switcher.prx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kbm_auto_switcher-prx
+          path: kbm_auto_switcher.prx
+          if-no-files-found: error
