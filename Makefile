@@ -11,12 +11,12 @@ LD          := ld.lld
 FSELF       := $(TOOLCHAIN)/bin/linux/create-fself
 
 CFLAGS      := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall \
-               -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include \
+               -D__USE_KLOG__ -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include \
                -I$(GOLDHEN_SDK)/include
 
-LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x \
-               --eh-frame-hdr -L$(TOOLCHAIN)/lib -L$(GOLDHEN_SDK)/build/libs \
-               -lkernel -lc -lSceSystemService -lGoldHEN_Hook
+LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x -e _init \
+               --eh-frame-hdr -L$(TOOLCHAIN)/lib -L$(GOLDHEN_SDK) \
+               -lSceLibcInternal -lkernel -lSceSystemService -lSceSysmodule -lGoldHEN_Hook
 
 all: $(TARGET)
 

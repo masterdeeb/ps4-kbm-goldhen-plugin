@@ -6,15 +6,8 @@
  * - PS4 Home Screen (NPXS20001): copies /data/kbm/aaa/config.ini -> /data/kbm/config.ini
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <pthread.h>
-#include <orbis/libkernel.h>
-#include <orbis/SystemService.h>
 #include <Common.h>
+#include <orbis/SystemService.h>
 
 #define TARGET_CONFIG_PATH    "/data/kbm/config.ini"
 #define BACKUP_CONFIG_PATH    "/data/kbm/config.ini.bak"
@@ -29,7 +22,7 @@
 typedef int (*sceLncUtilGetAppTitleId_t)(int app_id, char *title_id);
 
 static volatile int g_running = 1;
-static pthread_t g_watcher_thread;
+static OrbisPthread g_watcher_thread;
 static char g_last_state[16] = {0};
 static int32_t g_sys_service_handle = -1;
 static sceLncUtilGetAppTitleId_t g_get_app_title_id = NULL;
@@ -38,7 +31,7 @@ static void send_ps4_notify(const char *message) {
 #if ENABLE_NOTIFICATIONS
     OrbisNotificationRequest req;
     memset(&req, 0, sizeof(req));
-    req.type = 0;
+    req.type = NotificationRequest;
     req.unk3 = 0;
     req.useIconImageUri = 1;
     req.targetId = -1;
@@ -51,42 +44,41 @@ static void send_ps4_notify(const char *message) {
 }
 
 static int file_exists(const char *path) {
-    int fd = open(path, O_RDONLY);
-    if (fd >= 0) {
-        close(fd);
+    FILE *fp = fopen(path, "rb");
+    if (fp != NULL) {
+        fclose(fp);
         return 1;
     }
     return 0;
 }
 
 static int copy_file(const char *src, const char *dst) {
-    int in_fd = open(src, O_RDONLY);
-    if (in_fd < 0) return -1;
+    FILE *in_fp = fopen(src, "rb");
+    if (in_fp == NULL) return -1;
 
-    int out_fd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (out_fd < 0) {
-        close(in_fd);
+    FILE *out_fp = fopen(dst, "wb");
+    if (out_fp == NULL) {
+        fclose(in_fp);
         return -2;
     }
 
     char buf[4096];
-    ssize_t n;
-    while ((n = read(in_fd, buf, sizeof(buf))) > 0) {
-        ssize_t written = 0;
-        while (written < n) {
-            ssize_t w = write(out_fd, buf + written, (size_t)(n - written));
-            if (w <= 0) {
-                close(in_fd);
-                close(out_fd);
-                return -3;
-            }
-            written += w;
+    size_t n;
+    int err = 0;
+    while ((n = fread(buf, 1, sizeof(buf), in_fp)) > 0) {
+        if (fwrite(buf, 1, n, out_fp) != n) {
+            err = -3;
+            break;
         }
     }
 
-    close(in_fd);
-    close(out_fd);
-    return (n < 0) ? -4 : 0;
+    if (ferror(in_fp)) {
+        err = -4;
+    }
+
+    fclose(in_fp);
+    fclose(out_fp);
+    return err;
 }
 
 static void maybe_backup_original(void) {
@@ -110,7 +102,7 @@ static int is_valid_game_title_id(const char *tid) {
 
 static void resolve_lnc_symbol(void) {
     if (g_get_app_title_id != NULL) return;
-    g_sys_service_handle = sceKernelLoadStartModule(
+    g_sys_service_handle = (int32_t)sceKernelLoadStartModule(
         "/system/common/lib/libSceSystemService.sprx", 0, NULL, 0, NULL, NULL
     );
     if (g_sys_service_handle >= 0) {
@@ -188,26 +180,28 @@ static void *watcher_loop(void *arg) {
             }
         }
 
-        usleep(POLL_INTERVAL_US);
+        sceKernelUsleep(POLL_INTERVAL_US);
     }
     return NULL;
 }
 
 __attribute__((visibility("default")))
-int32_t module_start(size_t argc, const void *args) {
+int module_start(size_t argc, const void *args) {
     (void)argc;
     (void)args;
     g_running = 1;
-    pthread_create(&g_watcher_thread, NULL, watcher_loop, NULL);
+    if (scePthreadCreate(&g_watcher_thread, NULL, watcher_loop, NULL, "kbm_watcher") == 0) {
+        scePthreadDetach(g_watcher_thread);
+    }
     send_ps4_notify("KBM Auto-Switcher Active");
     return 0;
 }
 
 __attribute__((visibility("default")))
-int32_t module_stop(size_t argc, const void *args) {
+int module_stop(size_t argc, const void *args) {
     (void)argc;
     (void)args;
     g_running = 0;
-    pthread_join(g_watcher_thread, NULL);
+    sceKernelUsleep(200000);
     return 0;
 }
