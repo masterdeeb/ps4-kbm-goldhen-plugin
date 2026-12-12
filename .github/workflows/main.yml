@@ -18,24 +18,21 @@ jobs:
 
       - name: Setup OpenOrbis PS4 Toolchain
         run: |
-          sudo mkdir -p /opt/openorbis
           curl -fsSL https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -o /tmp/openorbis.tar.gz
-          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis
-          if [ ! -d /opt/openorbis/include ] && [ -d /opt/openorbis/OpenOrbis-PS4-Toolchain ]; then
-            sudo mv /opt/openorbis/OpenOrbis-PS4-Toolchain/* /opt/openorbis/
-          fi
-          sudo chmod +x /opt/openorbis/bin/linux/* || true
+          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt
+          test -d /opt/OpenOrbis/PS4Toolchain/include/orbis
+          sudo chmod +x /opt/OpenOrbis/PS4Toolchain/bin/linux/* || true
 
       - name: Clone and build GoldHEN Plugins SDK
         env:
-          OO_PS4_TOOLCHAIN: /opt/openorbis
+          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
         run: |
           git clone --depth=1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git /tmp/goldhen-sdk
           make -C /tmp/goldhen-sdk
 
       - name: Compile kbm_auto_switcher.prx
         env:
-          OO_PS4_TOOLCHAIN: /opt/openorbis
+          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
           GOLDHEN_SDK: /tmp/goldhen-sdk
         run: |
           make
