@@ -14,7 +14,7 @@
  */
 
 #include <Common.h>
-#include <dirent.h>
+#include <stdbool.h>
 #include <orbis/SystemService.h>
 #include <orbis/UserService.h>
 #include <orbis/Keyboard.h>
@@ -90,6 +90,14 @@ typedef struct {
     uint32_t sin_addr;
     char     sin_zero[8];
 } KbmSockAddrIn;
+
+typedef struct {
+    uint32_t d_fileno;
+    uint16_t d_reclen;
+    uint8_t  d_type;
+    uint8_t  d_namlen;
+    char     d_name[256];
+} KbmKernelDirent;
 
 typedef struct {
     char id[16];
@@ -407,9 +415,9 @@ static void scan_menu_profiles(void) {
         int nread;
         while ((nread = sceKernelGetdents(fd, buf, sizeof(buf))) > 0 && g_menu_count < MAX_MENU_ITEMS - 1) {
             int pos = 0;
-            while (pos + (int)sizeof(unsigned int) + (int)sizeof(unsigned short) <= nread) {
-                struct dirent *d = (struct dirent *)(buf + pos);
-                if (d->d_reclen == 0 || pos + (int)d->d_reclen > nread) break;
+            while (pos + 8 <= nread) {
+                KbmKernelDirent *d = (KbmKernelDirent *)(buf + pos);
+                if (d->d_reclen < 8 || pos + (int)d->d_reclen > nread) break;
 
                 const char *fn = d->d_name;
                 size_t len = strlen(fn);
